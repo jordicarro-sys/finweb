@@ -113,16 +113,11 @@ input.sw:checked{background:var(--green)}input.sw:checked::after{transform:trans
 .dlg button.red{color:var(--red)}.dlg .cancel{font-weight:600;border:0}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 56px);transform:translateX(-50%);z-index:40;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .25s;text-align:center}
 #toast.on{opacity:.92}
-#lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px}
-#lock.on{display:flex}
-#lock img{width:84px;height:84px;border-radius:19px}
-#lock button{background:var(--acc);color:#fff;padding:13px 26px;border-radius:12px;font-weight:600}
 </style>
 <nav id="tb"></nav>
 <div id="sheet" class="ov"><div class="pan"><div class="sh"><button onclick="A.closeSheet()">Cancelar</button><b id="sht"></b><button class="ok" id="shok" onclick="A.saveSheet()">Guardar</button></div><div class="sb" id="shb"></div></div></div>
 <div id="dlg" class="dlg"></div>
 <div id="toast"></div>
-<div id="lock"><img src="icon-180.png" alt=""><div><b>Finanzas</b><div class="sub">Bloqueada</div></div><button onclick="A.unlock()">Desbloquear con Face ID</button></div>
 <input type="file" id="fi" accept="application/json,.json" hidden>
 
 <script>
@@ -523,16 +518,14 @@ V.resumen = () => {
 V.ajustes = () => {
   const principal = saldoPrincipal(), ult = ls.get(LAST);
   const snaps = ls.keys().filter(k => k.startsWith(SNAP)).sort().reverse();
-  const lockOn = !!ls.get(LOCK), wa = !!window.PublicKeyCredential;
   return {t: 'Ajustes', b:
     sec('Cuenta principal', fila('Saldo según la app', principal) + inp('Saldo real', 'sreal', '', {dec: 1, suf: '€'}) + btnRow('Ajustar saldo', 'A.ajustar()'), 'Pon lo que marca tu banco ahora mismo y la app corregirá la diferencia.')
-    + sec('Seguridad', `<label class="row"><span style="flex:1">Bloqueo con Face ID</span><input type="checkbox" class="sw" ${lockOn ? 'checked' : ''} ${wa ? '' : 'disabled'} onchange="A.lockSet(this)"></label>`, wa ? 'Pide Face ID (o el código del iPhone) al abrir la app y al volver a ella.' : 'Este navegador no permite Face ID en páginas web.')
     + sec('Precios de ETF y acciones', btnRow('Copiar lista de tickers', 'A.tickers()'), 'Si algún ETF no saca precio, pega esta lista en el archivo tickers.txt de tu repositorio de GitHub. GitHub actualizará esos precios cada 30 minutos en horario de bolsa.')
     + sec('Copia de seguridad', fila('Última copia', null, {right: `<span class="sub">${ult ? fCorta(ult) + ' ' + new Date(ult).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}) : 'Nunca'}</span>`})
       + btnRow('Exportar copia…', 'A.exportar()') + btnRow('Restaurar desde archivo…', 'A.restaurar()', 1),
       'Al exportar se abre el menú de compartir: elige «Guardar en Archivos» y tu carpeta «Finanzas» de iCloud Drive. Las copias son compatibles con la app nativa en los dos sentidos. Restaurar sustituye TODOS los datos actuales.')
     + (snaps.length ? sec('Copias internas', snaps.map(k => fila(fCorta(k.slice(SNAP.length) + 'T12:00'), null, {right: `<button onclick="A.snap('${k}')">Restaurar</button>`})).join(''), 'Cada día se guarda en este iPhone una copia del estado del día. Se conservan las de los últimos 7 días con uso. Sirven para deshacer un borrado, no sustituyen a la copia en iCloud.') : '')
-    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.0 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
+    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.0.1 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
 };
 
 V.comparativa = () => {
@@ -880,19 +873,6 @@ form.op = (aid, id) => {
   F.upd();
 };
 
-// ---------- bloqueo (Face ID mediante WebAuthn) ----------
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
-const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const rnd = n => crypto.getRandomValues(new Uint8Array(n));
-const bloquear = () => { if (ls.get(LOCK)) $('#lock').classList.add('on'); };
-const desbloquear = async () => {
-  try {
-    await navigator.credentials.get({publicKey: {challenge: rnd(32), allowCredentials: [{type: 'public-key', id: unb64(ls.get(LOCK))}], userVerification: 'required', timeout: 60000}});
-    $('#lock').classList.remove('on');
-  } catch (e) { if (e.name !== 'NotAllowedError') toast('No se pudo desbloquear'); }
-};
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') bloquear(); });
-
 // ---------- acciones ----------
 const A = window.A = {
   tab(k) { if (UI.tab === k && UI.st[k].length > 1) UI.st[k].length = 1; UI.tab = k; render(true); },
@@ -974,14 +954,6 @@ const A = window.A = {
     if (!await ask('¿Restaurar esta copia interna?', 'Los datos actuales se sustituirán por los de ese día.', 'Restaurar')) return;
     S = o; save(); render(); toast('Datos restaurados');
   },
-  async lockSet(el) {
-    if (!el.checked) { ls.del(LOCK); toast('Bloqueo desactivado'); return; }
-    try {
-      const c = await navigator.credentials.create({publicKey: {challenge: rnd(32), rp: {name: 'Finanzas JCB'}, user: {id: rnd(16), name: 'finanzas', displayName: 'Finanzas'}, pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}], authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged'}, timeout: 60000}});
-      ls.set(LOCK, b64(c.rawId)); toast('Bloqueo con Face ID activado');
-    } catch { el.checked = false; toast('No se pudo activar Face ID'); }
-  },
-  unlock: desbloquear
 };
 $('#fi').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -995,7 +967,7 @@ $('#fi').addEventListener('change', async e => {
 
 // ---------- arranque ----------
 render(true);
-bloquear();
+ls.del(LOCK);
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__app = {get S() { return S; }, set S(v) { S = v; }, exportar, importar, saldoPrincipal, render};
