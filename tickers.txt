@@ -1,0 +1,2 @@
+# Un ticker de Yahoo Finance por línea (ETF y acciones). La cripto no hace falta.
+VWCE.DE
