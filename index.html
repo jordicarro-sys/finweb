@@ -33,10 +33,12 @@ svg{width:24px;height:24px}
 #hd .l{justify-self:start;display:flex;gap:14px}#hd .r{justify-self:end;display:flex;gap:16px}
 #hd button{min-height:44px;min-width:36px;display:flex;align-items:center;gap:2px;font-size:17px}
 .lt{font-size:32px;font-weight:700;margin:2px 18px 10px;line-height:1.1}
-#mn{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#mn{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 #tb{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--sep);padding-bottom:env(safe-area-inset-bottom)}
 #tb button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;font-size:10.5px;color:var(--sub)}
 #tb button.on{color:var(--acc)}
+#tb button{position:relative}#tb sup{position:absolute;top:3px;left:calc(50% + 6px);background:var(--red);color:#fff;font-size:10px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+#fab{position:fixed;right:18px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:7;width:56px;height:56px;border-radius:50%;background:var(--acc);color:#fff;box-shadow:0 4px 14px #0004;display:flex;align-items:center;justify-content:center}#fab svg{width:28px;height:28px;stroke-width:2.6}
 </style>
 <header id="hd"><div class="bar"><div class="l"></div><div class="t"></div><div class="r"></div></div></header>
 
@@ -115,6 +117,7 @@ input.sw:checked{background:var(--green)}input.sw:checked::after{transform:trans
 #toast.on{opacity:.92}
 </style>
 <nav id="tb"></nav>
+<button id="fab" onclick="A.varForm()" aria-label="Nuevo gasto"></button>
 <div id="sheet" class="ov"><div class="pan"><div class="sh"><button onclick="A.closeSheet()">Cancelar</button><b id="sht"></b><button class="ok" id="shok" onclick="A.saveSheet()">Guardar</button></div><div class="sb" id="shb"></div></div></div>
 <div id="dlg" class="dlg"></div>
 <div id="toast"></div>
@@ -219,6 +222,10 @@ const save = () => {
   if (!ls.set(KEY, j)) { toast('No se pudo guardar en el iPhone'); return; }
   ls.set(SNAP + ymd(new Date()), j);
   ls.keys().filter(k => k.startsWith(SNAP)).sort().reverse().slice(7).forEach(ls.del);
+};
+const fijosVencidos = () => {
+  const hoy = new Date(), k = clave(hoy);
+  return S.fijos.filter(g => g.activo && g.diaCargo <= hoy.getDate() && !S.pagos.some(p => p.mes === k && p.fijoId === g.id)).sort((a, b) => a.diaCargo - b.diaCargo);
 };
 const hayDatos = () => S.ingresos.length + S.variables.length + S.pagos.length + S.movimientos.length + S.operaciones.length > 0;
 
@@ -371,7 +378,9 @@ const render = top => {
   $('#hd .t').textContent = st.length > 1 ? R.t : '';
   $('#hd .r').innerHTML = R.r || '';
   $('#mn').innerHTML = (st.length === 1 ? `<h1 class="lt">${esc(R.t)}</h1>` : '') + R.b;
-  $('#tb').innerHTML = TABS.map(([k, n, i]) => `<button class="${k === UI.tab ? 'on' : ''}" onclick="A.tab('${k}')">${i}${n}</button>`).join('');
+  const nv = fijosVencidos().length;
+  $('#tb').innerHTML = TABS.map(([k, n, i]) => `<button class="${k === UI.tab ? 'on' : ''}" onclick="A.tab('${k}')">${i}${n}${k === 'gastos' && nv ? `<sup>${nv}</sup>` : ''}</button>`).join('');
+  $('#fab').innerHTML = I.plus;
   window.scrollTo(0, (top || key !== UI.last) ? 0 : y);
   UI.last = key;
   R.after && R.after();
@@ -500,8 +509,9 @@ V.resumen = () => {
   const parts = [{n: 'Cuenta principal', v: principal, c: 'var(--orange)'}, {n: 'Ahorro', v: ahorro, c: 'var(--blue)'}, {n: 'Inversiones', v: valor, c: 'var(--purple)'}].filter(p => p.v > 0);
   const ult = ls.get(LAST), dias = ult ? Math.floor((Date.now() - T(ult)) / 864e5) : null;
   const banner = hayDatos() && (dias === null || dias >= 7) ? `<section><div class="banner"><div class="tx"><b>Haz una copia de seguridad</b><small>${dias === null ? 'Todavía no has guardado ninguna copia.' : `La última fue hace ${dias} días.`}</small></div><button onclick="A.exportar()" style="font-weight:600">Copiar</button></div></section>` : '';
-  const bal = ingMes - fijMes - varMes;
-  return {t: 'Resumen', r: `<button onclick="A.go('ajustes')" aria-label="Ajustes">${I.gear}</button>`, b: banner
+  const bal = ingMes - fijMes - varMes, venc = fijosVencidos();
+  const bFijos = venc.length ? `<section><div class="banner" style="background:color-mix(in srgb,var(--red) 14%,var(--card))"><div class="tx"><b>${venc.length === 1 ? '1 gasto fijo sin marcar' : venc.length + ' gastos fijos sin marcar'}</b><small>${esc(venc.map(g => `${g.nombre} (día ${g.diaCargo})`).join(', '))}</small></div><button onclick="A.verFijos()" style="font-weight:600">Ver</button></div></section>` : '';
+  return {t: 'Resumen', r: `<button onclick="A.go('ajustes')" aria-label="Ajustes">${I.gear}</button>`, b: bFijos + banner
     + sec('', `<div class="row" style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div><div class="sub">Patrimonio total</div><div class="big amt" style="text-align:left">${eur(patrimonio)}</div></div>${parts.length ? `<div style="display:flex;align-items:center;gap:20px">${donut(parts, 130)}<div class="legend">${parts.map(p => `<div><i style="background:${p.c}"></i>${p.n}<br><small class="sub" style="margin-left:17px">${eur(p.v)}</small></div>`).join('')}</div></div>` : ''}</div>`)
     + sec('Evolución del patrimonio (12 meses)', `<div style="padding:12px 10px 6px">${areaChart(evo)}</div>`, 'En meses anteriores, las inversiones se valoran a precio de compra.')
     + sec('', fila('📊 Comparativa entre meses', null, {click: "A.go('comparativa')", chev: 1}) + fila('🔍 Buscar movimientos', null, {click: "A.go('buscar')", chev: 1}))
@@ -520,12 +530,13 @@ V.ajustes = () => {
   const snaps = ls.keys().filter(k => k.startsWith(SNAP)).sort().reverse();
   return {t: 'Ajustes', b:
     sec('Cuenta principal', fila('Saldo según la app', principal) + inp('Saldo real', 'sreal', '', {dec: 1, suf: '€'}) + btnRow('Ajustar saldo', 'A.ajustar()'), 'Pon lo que marca tu banco ahora mismo y la app corregirá la diferencia.')
+    + sec('Exportar a Excel', btnRow('Movimientos del mes actual', "A.csv('mes')") + btnRow('Movimientos de este año', "A.csv('año')") + btnRow('Todos los movimientos', "A.csv('todo')"), 'Archivo CSV con ingresos, gastos fijos pagados y gastos variables. Se abre directamente en Excel.')
     + sec('Precios de ETF y acciones', btnRow('Copiar lista de tickers', 'A.tickers()'), 'Si algún ETF no saca precio, pega esta lista en el archivo tickers.txt de tu repositorio de GitHub. GitHub actualizará esos precios cada 30 minutos en horario de bolsa.')
     + sec('Copia de seguridad', fila('Última copia', null, {right: `<span class="sub">${ult ? fCorta(ult) + ' ' + new Date(ult).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}) : 'Nunca'}</span>`})
       + btnRow('Exportar copia…', 'A.exportar()') + btnRow('Restaurar desde archivo…', 'A.restaurar()', 1),
       'Al exportar se abre el menú de compartir: elige «Guardar en Archivos» y tu carpeta «Finanzas» de iCloud Drive. Las copias son compatibles con la app nativa en los dos sentidos. Restaurar sustituye TODOS los datos actuales.')
     + (snaps.length ? sec('Copias internas', snaps.map(k => fila(fCorta(k.slice(SNAP.length) + 'T12:00'), null, {right: `<button onclick="A.snap('${k}')">Restaurar</button>`})).join(''), 'Cada día se guarda en este iPhone una copia del estado del día. Se conservan las de los últimos 7 días con uso. Sirven para deshacer un borrado, no sustituyen a la copia en iCloud.') : '')
-    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.0.1 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
+    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.1 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
 };
 
 V.comparativa = () => {
@@ -725,10 +736,13 @@ form.vari = (id, o = {}) => {
   F = {cat: g?.categoria || '', ev: g ? (g.eventoId || '') : (evFijo?.id || ''), evTocado: !!(g || evFijo)};
   const autoEv = () => { if (!F.evTocado) { const e = S.eventos.find(e => evIncluye(e, fromYmd(val('f_fec')))); const s = document.getElementById('f_ev'); if (s) s.value = e?.id || ''; } };
   F.upd = autoEv;
-  const cs = [...S.categorias].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const uso = {}, desde = Date.now() - 90 * 864e5;
+  S.variables.filter(v => T(v.fecha) >= desde).forEach(v => uso[v.categoria] = (uso[v.categoria] || 0) + 1);
+  const top = Object.entries(uso).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  const cs = [...S.categorias].sort((a, b) => { const ia = top.indexOf(a.nombre), ib = top.indexOf(b.nombre); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.nombre.localeCompare(b.nombre, 'es'); });
   sheet(g ? 'Editar gasto' : 'Nuevo gasto',
     sec('', inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'}) + txt('f_con', g?.concepto, 'Concepto (opcional)') + fecha('Fecha', 'f_fec', f0))
-    + sec('Categoría', `<div class="grid${F.cat ? '' : ' none'}" id="f_cats">${cs.map(c => `<div class="${c.nombre === F.cat ? 'on' : ''}" onclick="A.catSel(this,'${encodeURIComponent(c.nombre)}')">${ico(c.icono, c.color, 44)}<span>${esc(c.nombre)}</span></div>`).join('')}</div>`)
+    + sec(top.length ? 'Categoría · primero las que más usas' : 'Categoría', `<div class="grid${F.cat ? '' : ' none'}" id="f_cats">${cs.map(c => `<div class="${c.nombre === F.cat ? 'on' : ''}" onclick="A.catSel(this,'${encodeURIComponent(c.nombre)}')">${ico(c.icono, c.color, 44)}<span>${esc(c.nombre)}</span></div>`).join('')}</div>`)
     + (evs.length ? sec('', `<label class="row"><span>Viaje / evento</span><select id="f_ev" onchange="A.evTocado()"><option value="">Ninguno</option>${evs.map(e => `<option value="${e.id}" ${e.id === F.ev ? 'selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select></label>`, 'El gasto cuenta igual en su categoría; además se suma al viaje.') : '')
     + (g ? sec('', btnRow('Eliminar gasto', `A.borrar('variables','${g.id}','Se eliminará este gasto.')`, 1)) : ''),
     () => {
@@ -932,6 +946,23 @@ const A = window.A = {
     S.saldoInicial += r - saldoPrincipal(); save(); render(); toast('Saldo ajustado');
   },
   precios() { PJ = null; actualizar(); },
+  verFijos() { UI.tab = 'gastos'; UI.st.gastos.length = 1; UI.mes.gastos = mesIni(new Date()); A.seg(0); render(true); },
+  async csv(rango) {
+    const hoy = new Date(), ok = f => rango === 'todo' || (rango === 'mes' ? mismoMes(f, hoy) : new Date(f).getFullYear() === hoy.getFullYear());
+    const ev = id => S.eventos.find(e => e.id === id)?.nombre || '';
+    const filas = [
+      ...S.ingresos.filter(x => ok(x.fecha)).map(x => [x.fecha, 'Ingreso', x.nota, tipoIng(x.tipo), '', x.importe]),
+      ...S.pagos.filter(x => ok(x.fechaPago)).map(x => [x.fechaPago, 'Gasto fijo', x.concepto, 'Fijos', '', -x.importe]),
+      ...S.variables.filter(x => ok(x.fecha)).map(x => [x.fecha, 'Gasto variable', x.concepto, x.categoria, ev(x.eventoId), -x.importe])
+    ].sort((a, b) => T(a[0]) - T(b[0]));
+    if (!filas.length) return toast('No hay movimientos en ese periodo');
+    const c = v => /[;"\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
+    const txt = '\ufeff' + [['Fecha', 'Tipo', 'Concepto', 'Categoría', 'Viaje', 'Importe'], ...filas.map(f => [new Date(f[0]).toLocaleDateString('es-ES'), f[1], c(f[2] || ''), c(f[3]), c(f[4]), f[5].toFixed(2).replace('.', ',')])].map(f => f.join(';')).join('\r\n');
+    const nombre = `Finanzas_${rango === 'mes' ? clave(hoy) : rango === 'año' ? hoy.getFullYear() : 'todo'}.csv`;
+    const file = new File([txt], nombre, {type: 'text/csv'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file]}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  },
   async tickers() {
     const t = [...new Set(S.activos.filter(a => tipoAct(a.tipo) !== 'Cripto' && a.ticker).map(a => a.ticker.trim().toUpperCase()))].join('\n');
     if (!t) return toast('No tienes ETF ni acciones con ticker');
