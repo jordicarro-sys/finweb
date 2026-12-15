@@ -551,7 +551,7 @@ V.resumen = () => {
   return {t: 'Resumen', r: `<button onclick="A.go('ajustes')" aria-label="Ajustes">${I.gear}</button>`, b: bFijos + banner
     + sec('', `<div class="row" style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div><div class="sub">Patrimonio total</div><div class="big amt" style="text-align:left">${eur(patrimonio)}</div></div>${parts.length ? `<div style="display:flex;align-items:center;gap:20px">${donut(parts, 130)}<div class="legend">${parts.map(p => `<div><i style="background:${p.c}"></i>${p.n}<br><small class="sub" style="margin-left:17px">${eur(p.v)}</small></div>`).join('')}</div></div>` : ''}</div>`)
     + sec('Evolución del patrimonio (12 meses)', `<div style="padding:12px 10px 6px">${areaChart(evo)}</div>`, 'La app guarda cada mes el valor real de tus inversiones. Los meses sin ese dato las valoran a precio de compra.')
-    + sec('', fila('📊 Comparativa entre meses', null, {click: "A.go('comparativa')", chev: 1}) + fila('🔍 Buscar movimientos', null, {click: "A.go('buscar')", chev: 1}))
+    + sec('', fila('📊 Comparativa entre meses', null, {click: "A.go('comparativa')", chev: 1}) + fila('🔍 Buscar movimientos', null, {click: "A.go('buscar')", chev: 1}) + fila('📲 Actualizar widget', null, {click: 'A.widget()'}))
     + sec('Dónde está el dinero', fila('Cuenta principal', principal, {color: principal >= 0 ? '' : C_.neg, ico: ico('creditcard.fill', 'naranja', 28)})
       + fila('Ahorro', ahorro, {color: 'var(--blue)', ico: ico('banknote.fill', 'azul', 28)})
       + cuentasOrd().map(c => fila(c.nombre, saldoCuenta(c), {color: 'var(--sub)', style: 'padding-left:56px;font-size:15px'})).join('')
@@ -569,11 +569,12 @@ V.ajustes = () => {
     sec('Cuenta principal', fila('Saldo según la app', principal) + inp('Saldo real', 'sreal', '', {dec: 1, suf: '€'}) + btnRow('Ajustar saldo', 'A.ajustar()'), 'Pon lo que marca tu banco ahora mismo y la app corregirá la diferencia.')
     + sec('Exportar a Excel', btnRow('Movimientos del mes actual', "A.csv('mes')") + btnRow('Movimientos de este año', "A.csv('año')") + btnRow('Todos los movimientos', "A.csv('todo')"), 'Archivo CSV con ingresos, gastos fijos pagados y gastos variables. Se abre directamente en Excel.')
     + sec('Precios de ETF y acciones', btnRow('Copiar lista de tickers', 'A.tickers()'), 'Si algún ETF no saca precio, pega esta lista en el archivo tickers.txt de tu repositorio de GitHub. GitHub actualizará esos precios cada 30 minutos en horario de bolsa.')
+    + sec('Widget de la pantalla de inicio', btnRow('Actualizar widget', 'A.widget()'), 'Se abre el menú de compartir: elige «Guardar en Archivos» › iCloud Drive › Scriptable y pulsa «Reemplazar». El widget de Scriptable mostrará esos datos.')
     + sec('Copia de seguridad', fila('Última copia', null, {right: `<span class="sub">${ult ? fCorta(ult) + ' ' + new Date(ult).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}) : 'Nunca'}</span>`})
       + btnRow('Exportar copia…', 'A.exportar()') + btnRow('Restaurar desde archivo…', 'A.restaurar()', 1),
       'Al exportar se abre el menú de compartir: elige «Guardar en Archivos» y tu carpeta «Finanzas» de iCloud Drive. Las copias son compatibles con la app nativa en los dos sentidos. Restaurar sustituye TODOS los datos actuales.')
     + (snaps.length ? sec('Copias internas', snaps.map(k => fila(fCorta(k.slice(SNAP.length) + 'T12:00'), null, {right: `<button onclick="A.snap('${k}')">Restaurar</button>`})).join(''), 'Cada día se guarda en este iPhone una copia del estado del día. Se conservan las de los últimos 7 días con uso. Sirven para deshacer un borrado, no sustituyen a la copia en iCloud.') : '')
-    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.2 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
+    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.3 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
 };
 
 V.comparativa = () => {
@@ -1044,6 +1045,24 @@ const A = window.A = {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000); ok();
   },
   restaurar() { $('#fi').value = ''; $('#fi').click(); },
+  async widget() {
+    const r2 = v => Math.round((v || 0) * 100) / 100;
+    const calc = S.activos.map(a => ({a, c: calcA(a)})), porTipo = {};
+    calc.forEach(({a, c}) => { if (c.valor > 0) porTipo[tipoAct(a.tipo)] = (porTipo[tipoAct(a.tipo)] || 0) + c.valor; });
+    const datos = {fecha: iso(new Date()), partes: [
+      {nombre: 'Cuenta principal', valor: r2(saldoPrincipal()), color: '#FF9500'},
+      {nombre: 'Ahorro', valor: r2(sum(S.cuentas, saldoCuenta)), color: '#007AFF',
+        detalle: cuentasOrd().map(c => ({nombre: c.nombre, valor: r2(saldoCuenta(c))})).filter(d => d.valor > 0)},
+      {nombre: 'Inversiones', valor: r2(sum(calc, x => x.c.valor)), color: '#AF52DE',
+        detalle: Object.keys(TIPOS_ACT).filter(t => porTipo[t]).map(t => ({nombre: t, valor: r2(porTipo[t])}))}
+    ]};
+    const nombre = 'finanzas_widget.json', file = new File([JSON.stringify(datos, null, 1)], nombre, {type: 'application/json'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      try { await navigator.share({files: [file]}); toast('Widget actualizado'); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
   async snap(k) {
     let o; try { o = JSON.parse(ls.get(k)); } catch {}
     if (!o) return toast('Copia dañada');
