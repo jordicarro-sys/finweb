@@ -97,6 +97,9 @@ section>h3{font-size:13px;font-weight:400;color:var(--sub);margin:0 16px 6px;dis
 .cmpt{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:6px 10px;text-align:right;font-size:13px;margin-top:12px;color:var(--ink)}
 .cmpt>:nth-child(3n+1){text-align:left;color:var(--sub)}.cmpt b{font-weight:600}
 .aviso{margin-top:10px;color:var(--red);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 12px}
+.chip{background:var(--fill);color:var(--ink);border-radius:16px;padding:8px 12px;font-size:14px;line-height:1.2}
+.chip:active{opacity:.6}
 </style>
 <main id="mn"></main>
 
@@ -163,7 +166,8 @@ const I = {
   ing: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/>'),
   gas: svg('<circle cx="12" cy="12" r="9"/><path d="M12 17V7M8 11l4-4 4 4"/>'),
   aho: svg('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'),
-  inv: svg('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>')
+  inv: svg('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
+  trf: svg('<path d="M4 8h15l-4-4"/><path d="M20 16H5l4 4"/>')
 };
 
 // ---------- fechas ----------
@@ -222,12 +226,12 @@ const nuevo = () => ({
   categorias: BASE.map(([nombre, icono, color], orden) => ({nombre, icono, color, orden})),
   ingresos: [], fijos: [], pagos: [], eventos: [], variables: [],
   cuentas: [{id: uid(), nombre: 'Colchón', orden: 0, nota: ''}, {id: uid(), nombre: 'Ahorro varios', orden: 1, nota: ''}],
-  movimientos: [], activos: [], operaciones: [], valorMes: {}
+  movimientos: [], activos: [], operaciones: [], valorMes: {}, transferencias: [], rapidos: []
 });
 let S = null;
 try { S = JSON.parse(ls.get(KEY)); } catch {}
 if (!S || !Array.isArray(S.ingresos)) S = nuevo();
-S.valorMes ||= {};
+S.valorMes ||= {}; S.transferencias ||= []; S.rapidos ||= [];
 const save = () => {
   const j = JSON.stringify(S);
   if (!ls.set(KEY, j)) { toast('No se pudo guardar en el iPhone'); return; }
@@ -261,6 +265,8 @@ const exportar = () => {
     movimientos: S.movimientos.map(x => ({cuentaId: map(mc, x.cuentaId), fecha: x.fecha, importe: x.importe, nota: x.nota || '', desdePrincipal: !!x.desdePrincipal})),
     activos: S.activos.map((x, i) => ({id: i, nombre: x.nombre, ticker: x.ticker || '', tipo: x.tipo, precioActual: x.precioActual || 0, precioActualizado: x.precioActualizado || iso(new Date()), idCripto: x.idCripto || '', precioAuto: x.precioAuto !== false})),
     valorMes: S.valorMes || {},
+    transferencias: (S.transferencias || []).map(x => ({fecha: x.fecha, importe: x.importe, desdeId: map(mc, x.desde), haciaId: map(mc, x.hacia), nota: x.nota || ''})),
+    rapidos: (S.rapidos || []).map(x => ({concepto: x.concepto || '', importe: x.importe, categoria: x.categoria, cuentaId: map(mc, x.cuenta)})),
     operaciones: S.operaciones.map(x => ({activoId: map(ma, x.activoId), fecha: x.fecha, esCompra: !!x.esCompra, cantidad: x.cantidad, precio: x.precio, comision: x.comision || 0, desdePrincipal: !!x.desdePrincipal, cuentaId: map(mc, x.cuenta)}))
   };
 };
@@ -282,6 +288,8 @@ const importar = b => {
   o.movimientos = (b.movimientos || []).map(x => ({id: uid(), cuentaId: ref(m.c, x.cuentaId), fecha: d(x.fecha), importe: n(x.importe), nota: x.nota || '', desdePrincipal: !!x.desdePrincipal}));
   o.activos = (b.activos || []).map(x => { const id = uid(); m.a[x.id] = id; return {id, nombre: x.nombre, ticker: x.ticker || '', tipo: x.tipo || 'Acciones', precioActual: n(x.precioActual), precioActualizado: d(x.precioActualizado || new Date()), idCripto: x.idCripto || '', precioAuto: x.precioAuto !== false}; });
   o.operaciones = (b.operaciones || []).map(x => ({id: uid(), activoId: ref(m.a, x.activoId), fecha: d(x.fecha), esCompra: !!x.esCompra, cantidad: n(x.cantidad), precio: n(x.precio), comision: n(x.comision), desdePrincipal: !!x.desdePrincipal, cuenta: ref(m.c, x.cuentaId)}));
+  o.transferencias = (b.transferencias || []).map(x => ({id: uid(), fecha: d(x.fecha), importe: n(x.importe), desde: ref(m.c, x.desdeId), hacia: ref(m.c, x.haciaId), nota: x.nota || ''})).filter(x => x.desde !== x.hacia);
+  o.rapidos = (b.rapidos || []).map(x => ({id: uid(), concepto: x.concepto || '', importe: n(x.importe), categoria: x.categoria || 'Otros', cuenta: ref(m.c, x.cuentaId)}));
   o.valorMes = {};
   if (b.valorMes && typeof b.valorMes === 'object') for (const [k, v] of Object.entries(b.valorMes)) if (/^\d{4}-\d\d$/.test(k) && isFinite(+v)) o.valorMes[k] = +v;
   return o;
@@ -307,7 +315,9 @@ const saldoPrincipal = (hasta = new Date()) => {
     - sum(S.pagos.filter(x => !x.cuenta && T(x.fechaPago) <= t), x => x.importe)
     - sum(S.variables.filter(x => !x.cuenta && T(x.fecha) <= t), x => x.importe)
     - sum(S.movimientos.filter(x => x.desdePrincipal && T(x.fecha) <= t), x => x.importe)
-    + sum(S.operaciones.filter(x => x.desdePrincipal && !x.cuenta && T(x.fecha) <= t), efectoOp);
+    + sum(S.operaciones.filter(x => x.desdePrincipal && !x.cuenta && T(x.fecha) <= t), efectoOp)
+    - sum(S.transferencias.filter(x => !x.desde && T(x.fecha) <= t), x => x.importe)
+    + sum(S.transferencias.filter(x => !x.hacia && T(x.fecha) <= t), x => x.importe);
 };
 const posicion = ops => {
   let cant = 0, coste = 0;
@@ -331,8 +341,11 @@ const saldoCuenta = (c, hasta = new Date()) => {
     + sum(S.ingresos.filter(x => de(x) && T(x.fecha) <= t), x => x.importe)
     - sum(S.pagos.filter(x => de(x) && T(x.fechaPago) <= t), x => x.importe)
     - sum(S.variables.filter(x => de(x) && T(x.fecha) <= t), x => x.importe)
-    + sum(S.operaciones.filter(x => x.desdePrincipal && de(x) && T(x.fecha) <= t), efectoOp);
+    + sum(S.operaciones.filter(x => x.desdePrincipal && de(x) && T(x.fecha) <= t), efectoOp)
+    - sum(S.transferencias.filter(x => x.desde === c.id && T(x.fecha) <= t), x => x.importe)
+    + sum(S.transferencias.filter(x => x.hacia === c.id && T(x.fecha) <= t), x => x.importe);
 };
+const nomCta = id => id ? ctaNombre(id) : 'Principal';
 const ctaNombre = id => id ? (S.cuentas.find(c => c.id === id)?.nombre || '') : '';
 const ctaTxt = id => id ? ' · 💳 ' + ctaNombre(id) : '';
 const costeInv = hasta => {
@@ -455,6 +468,7 @@ const segR = (name, opts, sel) => `<div class="row"><div class="seg" style="flex
 const radio = name => +(document.querySelector(`input[name=${name}]:checked`)?.value || 0);
 // Selector "de qué cuenta sale / a qué cuenta entra". Valor '' = cuenta principal, '__no' = ninguna
 const selCuenta = (label, sel, ninguna, lblId) => `<label class="row"><span${lblId ? ` id="${lblId}"` : ''}>${label}</span><select id="f_cta"><option value="" ${!sel ? 'selected' : ''}>Cuenta principal</option>${cuentasOrd().map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}${ninguna ? `<option value="__no" ${sel === '__no' ? 'selected' : ''}>${ninguna}</option>` : ''}</select></label>`;
+const selCta = (id, label, sel) => `<label class="row"><span>${label}</span><select id="${id}"><option value="" ${!sel ? 'selected' : ''}>Cuenta principal</option>${cuentasOrd().map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>`;
 const ctaVal = () => { const v = val('f_cta'); return v && v !== '__no' ? v : null; };
 let F = {};
 $('#shb').addEventListener('input', () => F.upd && F.upd());
@@ -587,7 +601,7 @@ V.ajustes = () => {
       + btnRow('Exportar copia…', 'A.exportar()') + btnRow('Restaurar desde archivo…', 'A.restaurar()', 1),
       'Al exportar se abre el menú de compartir: elige «Guardar en Archivos» y tu carpeta «Finanzas» de iCloud Drive. Las copias son compatibles con la app nativa en los dos sentidos. Restaurar sustituye TODOS los datos actuales.')
     + (snaps.length ? sec('Copias internas', snaps.map(k => fila(fCorta(k.slice(SNAP.length) + 'T12:00'), null, {right: `<button onclick="A.snap('${k}')">Restaurar</button>`})).join(''), 'Cada día se guarda en este iPhone una copia del estado del día. Se conservan las de los últimos 7 días con uso. Sirven para deshacer un borrado, no sustituyen a la copia en iCloud.') : '')
-    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.4 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
+    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.5 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
 };
 
 V.comparativa = () => {
@@ -667,11 +681,15 @@ V.gastos = () => {
     const pcs = Object.entries(pc).sort((a, b) => b[1] - a[1]);
     b += sec('', fila('Total variables', tot, {color: C_.neg}))
       + (pcs.length ? sec('Por categoría · toca para ver detalle', pcs.map(([n, v]) => { const c = cat(n); return `<div class="row tap" onclick="A.go('categoria',{id:'${encodeURIComponent(n)}'})">${catIco(n)}<div class="tx"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(n)}</span><span class="amt">${eur(v)}</span></div><div class="bar2"><i style="width:${tot ? v / tot * 100 : 0}%;background:${PAL[c?.color] || PAL.gris}"></i></div></div><i class="chev">›</i></div>`; }).join('')) : '')
-      + sec('', fila('Categorías: consultar y editar', null, {ico: ico('square.stack.3d.up.fill', 'azul', 28), click: "A.go('categorias')", chev: 1}) + fila('Viajes y eventos', null, {ico: ico('airplane', 'azul', 28), click: "A.go('eventos')", chev: 1}))
+      + sec('', fila('Categorías: consultar y editar', null, {ico: ico('square.stack.3d.up.fill', 'azul', 28), click: "A.go('categorias')", chev: 1}) + fila('Viajes y eventos', null, {ico: ico('airplane', 'azul', 28), click: "A.go('eventos')", chev: 1}) + fila('Gastos rápidos', null, {ico: ico('bolt.fill', 'amarillo', 28), sub: S.rapidos.length ? S.rapidos.length + ' guardados' : 'Apunta tus gastos habituales con un toque', click: "A.go('rapidos')", chev: 1}))
       + sec('Movimientos', del.length ? del.map(filaVar).join('') : `<div class="row empty">Sin gastos variables este mes</div>`);
   }
   return {t: 'Gastos', l: `<button onclick="A.go('buscar')" aria-label="Buscar">${I.search}</button>`, r: `<button onclick="${UI.seg ? 'A.varForm()' : 'A.fijoForm()'}" aria-label="Nuevo">${I.plus}</button>`, b};
 };
+
+V.rapidos = () => ({t: 'Gastos rápidos', r: `<button onclick="A.rapForm()" aria-label="Nuevo gasto rápido">${I.plus}</button>`, b:
+  sec('', S.rapidos.length ? S.rapidos.map(r => sw(fila(r.concepto || r.categoria, r.importe, {ico: catIco(r.categoria), sub: r.categoria + ctaTxt(r.cuenta), click: `A.rapForm('${r.id}')`}), swEB(`A.rapForm('${r.id}')`, 'rapidos', r.id, 'Se eliminará este gasto rápido. Los gastos ya apuntados no se tocan.'))).join('') : `<div class="row empty">Crea los gastos que repites a menudo (gasolina, pan, café…) con el +.</div>`,
+    'Aparecen arriba del todo al pulsar «+ Gasto»: un toque y se apuntan con fecha de hoy. También puedes crearlos marcando «Guardar como gasto rápido» al apuntar un gasto.')});
 
 V.categorias = () => {
   const now = new Date(), cs = [...S.categorias].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -708,9 +726,12 @@ V.evento = c => {
     + (gs.length ? Object.keys(porDia).sort().reverse().map(d => sec(`<span>${fDia(d + 'T12:00')}</span><span>${eur(sum(porDia[d], g => g.importe))}</span>`, porDia[d].map(g => fila(g.concepto || g.categoria, g.importe, {ico: catIco(g.categoria), sub: g.categoria, click: `A.varForm('${g.id}')`})).join(''))).join('') : sec('', `<div class="row empty">Sin gastos todavía. Pulsa + para añadir uno.</div>`))};
 };
 
-V.ahorro = () => ({t: 'Ahorro', r: `<button onclick="A.cuentaForm()" aria-label="Nueva cuenta">${I.plus}</button>`, b:
+const filaTrf = x => sw(fila(`${nomCta(x.desde)} → ${nomCta(x.hacia)}`, x.importe, {sub: [fCorta(x.fecha), x.nota].filter(Boolean).join(' · '), color: 'var(--sub)', ico: `<span style="color:var(--acc);display:flex">${I.trf}</span>`, click: `A.trfForm('${x.id}')`}), swEB(`A.trfForm('${x.id}')`, 'transferencias', x.id, 'Se eliminará esta transferencia.'));
+V.ahorro = () => ({t: 'Ahorro', r: `<button onclick="A.trfForm()" aria-label="Transferir">${I.trf}</button><button onclick="A.cuentaForm()" aria-label="Nueva cuenta">${I.plus}</button>`, b:
   sec('', fila('Total ahorrado', sum(S.cuentas, saldoCuenta), {color: 'var(--blue)', bold: 1, ico: ico('banknote.fill', 'azul', 28)}))
-  + sec('Cuentas', cuentasOrd().map(c => fila(c.nombre, saldoCuenta(c), {sub: c.nota || `${S.movimientos.filter(m => m.cuentaId === c.id).length} movimientos`, click: `A.go('cuenta',{id:'${c.id}'})`, chev: 1})).join('') || `<div class="row empty">Sin cuentas. Pulsa + para crear una.</div>`, 'Entra en una cuenta para añadir movimientos o editar su nombre y comentario.')});
+  + sec('Cuentas', cuentasOrd().map(c => fila(c.nombre, saldoCuenta(c), {sub: c.nota || `${S.movimientos.filter(m => m.cuentaId === c.id).length} movimientos`, click: `A.go('cuenta',{id:'${c.id}'})`, chev: 1})).join('') || `<div class="row empty">Sin cuentas. Pulsa + para crear una.</div>`, 'Entra en una cuenta para añadir movimientos, ajustar su saldo o editar su nombre y comentario.')
+  + sec('', btnRow('⇄ Transferir entre cuentas', 'A.trfForm()'))
+  + (S.transferencias.length ? sec('Transferencias · toca para editar', desc(S.transferencias, 'fecha').slice(0, 30).map(filaTrf).join('')) : '')});
 
 V.cuenta = c => {
   const ct = S.cuentas.find(x => x.id === c.id); if (!ct) { UI.st[UI.tab].pop(); return V[cur().v](cur()); }
@@ -719,12 +740,14 @@ V.cuenta = c => {
     ...S.ingresos.filter(x => x.cuenta === ct.id).map(x => ({f: x.fecha, t: tipoIng(x.tipo), v: x.importe, click: `A.ingForm('${x.id}')`})),
     ...S.variables.filter(x => x.cuenta === ct.id).map(x => ({f: x.fecha, t: x.concepto || x.categoria, v: -x.importe, click: `A.varForm('${x.id}')`})),
     ...S.pagos.filter(x => x.cuenta === ct.id).map(x => ({f: x.fechaPago, t: x.concepto, v: -x.importe})),
+    ...S.transferencias.filter(x => x.desde === ct.id || x.hacia === ct.id).map(x => ({f: x.fecha, t: x.hacia === ct.id ? `⇄ Desde ${nomCta(x.desde)}` : `⇄ A ${nomCta(x.hacia)}`, v: x.hacia === ct.id ? x.importe : -x.importe, click: `A.trfForm('${x.id}')`})),
     ...S.operaciones.filter(x => x.desdePrincipal && x.cuenta === ct.id).map(x => ({f: x.fecha, t: (x.esCompra ? 'Compra ' : 'Venta ') + (S.activos.find(a => a.id === x.activoId)?.nombre || ''), v: efectoOp(x), click: `A.opForm('${x.activoId}','${x.id}')`}))
   ].sort((a, b) => T(b.f) - T(a.f));
   return {t: ct.nombre, r: `<button onclick="A.cuentaForm('${ct.id}')" aria-label="Editar">${I.edit}</button><button onclick="A.movForm('${ct.id}')" aria-label="Nuevo movimiento">${I.plus}</button>`, b:
-    sec('', fila('Saldo', saldoCuenta(ct), {color: 'var(--blue)', bold: 1}) + (ct.nota ? `<div class="row sub">💬 ${esc(ct.nota)}</div>` : ''))
+    sec('', fila('Saldo', saldoCuenta(ct), {color: 'var(--blue)', bold: 1}) + (ct.nota ? `<div class="row sub">💬 ${esc(ct.nota)}</div>` : '')
+      + btnRow('Ajustar saldo', `A.ajusteCta('${ct.id}')`) + btnRow('⇄ Transferir', `A.trfForm(null,{desde:'${ct.id}'})`))
     + sec('Movimientos · toca para editar', ms.length ? ms.map(m => sw(fila(m.importe >= 0 ? 'Aportación' : 'Retirada', m.importe, {sub: [fCorta(m.fecha), m.nota].filter(Boolean).join(' · ') + (m.desdePrincipal ? '' : ' · No afecta a la cuenta principal'), color: sg(m.importe), click: `A.movForm('${ct.id}','${m.id}')`}), swEB(`A.movForm('${ct.id}','${m.id}')`, 'movimientos', m.id, 'Se eliminará este movimiento.'))).join('') : `<div class="row empty">Sin movimientos. Pulsa + para añadir.</div>`)
-    + (otros.length ? sec('Gastos, ingresos e inversiones con esta cuenta', otros.map(o => fila(o.t, o.v, {sub: fCorta(o.f), color: sg(o.v), click: o.click})).join('')) : '')};
+    + (otros.length ? sec('Gastos, ingresos, transferencias e inversiones', otros.map(o => fila(o.t, o.v, {sub: fCorta(o.f), color: sg(o.v), click: o.click})).join('')) : '')};
 };
 
 V.inversiones = () => {
@@ -827,19 +850,67 @@ form.vari = (id, o = {}) => {
   const top = Object.entries(uso).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
   const cs = [...S.categorias].sort((a, b) => { const ia = top.indexOf(a.nombre), ib = top.indexOf(b.nombre); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.nombre.localeCompare(b.nombre, 'es'); });
   sheet(g ? 'Editar gasto' : 'Nuevo gasto',
-    sec('', inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'}) + txt('f_con', g?.concepto, 'Concepto (opcional)') + fecha('Fecha', 'f_fec', f0) + selCuenta('Sale de', g?.cuenta))
+    (!g && S.rapidos.length ? sec('Gastos rápidos · un toque y listo', `<div class="chips">${S.rapidos.map(r => `<button class="chip" onclick="A.rapido('${r.id}')">${EMO[cat(r.categoria)?.icono] || '🏷️'} ${esc(r.concepto || r.categoria)} · ${eur(r.importe)}</button>`).join('')}</div>`) : '')
+    + sec('', inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'}) + txt('f_con', g?.concepto, 'Concepto (opcional)') + fecha('Fecha', 'f_fec', f0) + selCuenta('Sale de', g?.cuenta))
     + sec(top.length ? 'Categoría · primero las que más usas' : 'Categoría', `<div class="grid${F.cat ? '' : ' none'}" id="f_cats">${cs.map(c => `<div class="${c.nombre === F.cat ? 'on' : ''}" onclick="A.catSel(this,'${encodeURIComponent(c.nombre)}')">${ico(c.icono, c.color, 44)}<span>${esc(c.nombre)}</span></div>`).join('')}</div>`)
     + (evs.length ? sec('', `<label class="row"><span>Viaje / evento</span><select id="f_ev" onchange="A.evTocado()"><option value="">Ninguno</option>${evs.map(e => `<option value="${e.id}" ${e.id === F.ev ? 'selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select></label>`, 'El gasto cuenta igual en su categoría; además se suma al viaje.') : '')
-    + (g ? sec('', btnRow('Eliminar gasto', `A.borrar('variables','${g.id}','Se eliminará este gasto.')`, 1)) : ''),
+    + (g ? sec('', btnRow('Eliminar gasto', `A.borrar('variables','${g.id}','Se eliminará este gasto.')`, 1)) : sec('', tog('Guardar también como gasto rápido', 'f_rap', false), 'Para apuntarlo la próxima vez con un toque.')),
     () => {
       const v = parseNum(val('f_imp'));
       if (v === null) return toast('Pon un importe');
       if (!F.cat) return toast('Elige una categoría');
       const d = {importe: v, concepto: val('f_con').trim(), fecha: fromYmd(val('f_fec'), g?.fecha), categoria: F.cat, eventoId: val('f_ev') || null, cuenta: ctaVal()};
       g ? Object.assign(g, d) : S.variables.push({id: uid(), ...d});
+      if (!g && chk('f_rap')) S.rapidos.push({id: uid(), concepto: d.concepto, importe: d.importe, categoria: d.categoria, cuenta: d.cuenta});
       return true;
     });
   autoEv();
+};
+
+form.rap = id => {
+  const r = S.rapidos.find(x => x.id === id);
+  F = {cat: r?.categoria || ''};
+  const cs = [...S.categorias].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  sheet(r ? 'Editar gasto rápido' : 'Nuevo gasto rápido',
+    sec('', txt('f_con', r?.concepto, 'Concepto (ej. Gasolina)') + inp('Importe', 'f_imp', r ? numTxt(r.importe) : '', {dec: 1, suf: '€'}) + selCuenta('Sale de', r?.cuenta))
+    + sec('Categoría', `<div class="grid${F.cat ? '' : ' none'}">${cs.map(c => `<div class="${c.nombre === F.cat ? 'on' : ''}" onclick="A.catSel(this,'${encodeURIComponent(c.nombre)}')">${ico(c.icono, c.color, 44)}<span>${esc(c.nombre)}</span></div>`).join('')}</div>`)
+    + (r ? sec('', btnRow('Eliminar gasto rápido', `A.borrar('rapidos','${r.id}','Se eliminará este gasto rápido. Los gastos ya apuntados no se tocan.')`, 1)) : ''),
+    () => {
+      const v = parseNum(val('f_imp')); if (v === null) return toast('Pon un importe');
+      if (!F.cat) return toast('Elige una categoría');
+      const d = {concepto: val('f_con').trim(), importe: v, categoria: F.cat, cuenta: ctaVal()};
+      r ? Object.assign(r, d) : S.rapidos.push({id: uid(), ...d});
+      return true;
+    });
+};
+
+form.trf = (id, o = {}) => {
+  const x = S.transferencias.find(t => t.id === id);
+  const de0 = x ? x.desde : (o.desde ?? ''), a0 = x ? x.hacia : (o.hacia ?? (de0 ? '' : (cuentasOrd()[0]?.id || '')));
+  sheet(x ? 'Editar transferencia' : 'Transferir',
+    sec('', selCta('f_de', 'Desde', de0) + selCta('f_a', 'Hacia', a0) + inp('Importe', 'f_imp', x ? numTxt(x.importe) : '', {dec: 1, suf: '€'}) + fecha('Fecha', 'f_fec', x ? x.fecha : new Date()) + txt('f_nota', x?.nota, 'Nota (opcional)'),
+      'Mueve dinero entre tus cuentas. No cuenta como gasto ni como ingreso.')
+    + (x ? sec('', btnRow('Eliminar transferencia', `A.borrar('transferencias','${x.id}','Se eliminará esta transferencia.')`, 1)) : ''),
+    () => {
+      const v = parseNum(val('f_imp')); if (v === null || v <= 0) return toast('Pon un importe');
+      const de = val('f_de') || null, a = val('f_a') || null;
+      if (de === a) return toast('Elige dos cuentas distintas');
+      const d = {importe: v, desde: de, hacia: a, fecha: fromYmd(val('f_fec'), x?.fecha), nota: val('f_nota').trim()};
+      x ? Object.assign(x, d) : S.transferencias.push({id: uid(), ...d});
+      return true;
+    }, x ? 'Guardar' : 'Transferir');
+};
+
+form.ajusteCta = cid => {
+  const c = S.cuentas.find(x => x.id === cid), actual = saldoCuenta(c);
+  sheet('Ajustar saldo', sec('', fila('Saldo según la app', actual) + inp('Saldo real', 'f_imp', '', {dec: 1, suf: '€'}),
+    `Pon lo que marca ahora el banco en «${esc(c.nombre)}». La diferencia se apunta como movimiento «Ajuste de saldo» en esta cuenta, sin tocar la cuenta principal.`), () => {
+    const v = parseNum(val('f_imp')); if (v === null) return toast('Pon el saldo real');
+    const dif = Math.round((v - actual) * 100) / 100;
+    if (Math.abs(dif) < 0.005) { toast('Ya cuadra'); return true; }
+    S.movimientos.push({id: uid(), cuentaId: cid, fecha: iso(new Date()), importe: dif, nota: 'Ajuste de saldo', desdePrincipal: false});
+    toast('Saldo ajustado'); return true;
+  }, 'Ajustar');
 };
 
 form.cat = nombre => {
@@ -852,7 +923,7 @@ form.cat = nombre => {
       const n = val('f_nom').trim(); if (!n) return toast('Pon un nombre');
       if (S.categorias.some(x => x !== c && x.nombre.toLowerCase() === n.toLowerCase())) return toast('Ya existe una categoría con ese nombre');
       if (c) {
-        if (c.nombre !== n) { S.variables.filter(g => g.categoria === c.nombre).forEach(g => g.categoria = n); const top = cur(); if (top.v === 'categoria') top.id = encodeURIComponent(n); }
+        if (c.nombre !== n) { S.variables.filter(g => g.categoria === c.nombre).forEach(g => g.categoria = n); S.rapidos.forEach(r => { if (r.categoria === c.nombre) r.categoria = n; }); const top = cur(); if (top.v === 'categoria') top.id = encodeURIComponent(n); }
         Object.assign(c, {nombre: n, color: F.color, icono: F.icono});
       } else S.categorias.push({nombre: n, color: F.color, icono: F.icono, orden: S.categorias.length});
       return true;
@@ -986,6 +1057,13 @@ const A = window.A = {
   saveSheet() { if (SH && SH() === true) { save(); closeSheet(); render(); } },
   ingForm: form.ing, fijoForm: form.fijo, pagoForm: form.pago, varForm: form.vari, catForm: form.cat, evForm: form.ev,
   cuentaForm: form.cuenta, movForm: form.mov, actForm: form.act, precioForm: form.precio, opForm: form.op,
+  rapForm: form.rap, trfForm: form.trf, ajusteCta: form.ajusteCta,
+  rapido(id) {
+    const r = S.rapidos.find(x => x.id === id); if (!r) return;
+    const f = iso(new Date()), ev = S.eventos.find(e => evIncluye(e, f));
+    S.variables.push({id: uid(), importe: r.importe, concepto: r.concepto, fecha: f, categoria: cat(r.categoria) ? r.categoria : 'Otros', eventoId: ev?.id || null, cuenta: S.cuentas.some(c => c.id === r.cuenta) ? r.cuenta : null});
+    save(); closeSheet(); render(); toast(`Apuntado: ${r.concepto || r.categoria} · ${eur(r.importe)}`);
+  },
   catSel(el, n) { F.cat = decodeURIComponent(n); el.parentNode.classList.remove('none'); [...el.parentNode.children].forEach(c => c.classList.toggle('on', c === el)); },
   evTocado() { F.evTocado = true; },
   pick(k, v, el) { F[k] = v; [...el.parentNode.children].forEach(c => c.classList.toggle('on', c === el)); },
@@ -1011,7 +1089,9 @@ const A = window.A = {
   async borrarCuenta(id) {
     const c = S.cuentas.find(x => x.id === id), dp = sum(S.movimientos.filter(m => m.cuentaId === id && m.desdePrincipal), m => m.importe);
     if (!await ask(`¿Eliminar «${c.nombre}»?`, `Se borrará la cuenta con todos sus movimientos.${dp ? ` Los ${eur(dp)} que salieron de la cuenta principal volverán a contar en ella.` : ''} Los gastos, ingresos e inversiones asignados a esta cuenta pasarán a la cuenta principal.`)) return;
-    ['ingresos', 'variables', 'pagos', 'operaciones', 'fijos'].forEach(col => S[col].forEach(x => { if (x.cuenta === id) x.cuenta = null; }));
+    ['ingresos', 'variables', 'pagos', 'operaciones', 'fijos', 'rapidos'].forEach(col => S[col].forEach(x => { if (x.cuenta === id) x.cuenta = null; }));
+    S.transferencias.forEach(x => { if (x.desde === id) x.desde = null; if (x.hacia === id) x.hacia = null; });
+    S.transferencias = S.transferencias.filter(x => x.desde !== x.hacia);
     S.cuentas = S.cuentas.filter(x => x.id !== id); S.movimientos = S.movimientos.filter(m => m.cuentaId !== id);
     save(); closeSheet(); render();
   },
@@ -1019,6 +1099,7 @@ const A = window.A = {
     n = decodeURIComponent(n);
     if (!await ask(`¿Borrar «${n}»?`, 'Sus gastos pasarán a la categoría «Otros».', 'Borrar')) return;
     S.variables.filter(g => g.categoria === n).forEach(g => g.categoria = 'Otros');
+    S.rapidos.forEach(r => { if (r.categoria === n) r.categoria = 'Otros'; });
     S.categorias = S.categorias.filter(c => c.nombre !== n);
     if (n !== 'Otros' && !cat('Otros')) S.categorias.push({nombre: 'Otros', icono: 'ellipsis.circle.fill', color: 'gris', orden: 99});
     if (n === 'Otros' && !cat('Otros')) S.categorias.push({nombre: 'Otros', icono: 'ellipsis.circle.fill', color: 'gris', orden: 99});
@@ -1088,7 +1169,7 @@ const A = window.A = {
   async snap(k) {
     let o; try { o = JSON.parse(ls.get(k)); } catch {}
     if (!o) return toast('Copia dañada');
-    o.valorMes ||= {};
+    o.valorMes ||= {}; o.transferencias ||= []; o.rapidos ||= [];
     if (!await ask('¿Restaurar esta copia interna?', 'Los datos actuales se sustituirán por los de ese día.', 'Restaurar', compararHtml(o))) return;
     S = o; save(); render(); toast('Datos restaurados');
   },
