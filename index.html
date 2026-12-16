@@ -252,16 +252,16 @@ const exportar = () => {
   return {
     version: 1, fecha: iso(new Date()), saldoInicial: S.saldoInicial,
     categorias: S.categorias.map(c => ({nombre: c.nombre, icono: c.icono, color: c.color, orden: c.orden | 0})),
-    ingresos: S.ingresos.map(x => ({fecha: x.fecha, tipo: x.tipo, importe: x.importe, nota: x.nota || ''})),
-    fijos: S.fijos.map((x, i) => ({id: i, nombre: x.nombre, importe: x.importe, diaCargo: x.diaCargo, activo: !!x.activo, periodo: x.periodo || 1, mesInicio: x.mesInicio || 1, variable: !!x.variable})),
-    pagos: S.pagos.map(x => ({fijoId: map(mf, x.fijoId), mes: x.mes, concepto: x.concepto, importe: x.importe, fechaPago: x.fechaPago})),
+    ingresos: S.ingresos.map(x => ({fecha: x.fecha, tipo: x.tipo, importe: x.importe, nota: x.nota || '', cuentaId: map(mc, x.cuenta)})),
+    fijos: S.fijos.map((x, i) => ({id: i, nombre: x.nombre, importe: x.importe, diaCargo: x.diaCargo, activo: !!x.activo, periodo: x.periodo || 1, mesInicio: x.mesInicio || 1, variable: !!x.variable, cuentaId: map(mc, x.cuenta)})),
+    pagos: S.pagos.map(x => ({fijoId: map(mf, x.fijoId), mes: x.mes, concepto: x.concepto, importe: x.importe, fechaPago: x.fechaPago, cuentaId: map(mc, x.cuenta)})),
     eventos: S.eventos.map((x, i) => ({id: i, nombre: x.nombre, icono: x.icono, color: x.color, fechaInicio: x.fechaInicio, fechaFin: x.fechaFin, nota: x.nota || ''})),
-    variables: S.variables.map(x => ({fecha: x.fecha, concepto: x.concepto || '', categoria: x.categoria, importe: x.importe, eventoId: map(me, x.eventoId)})),
+    variables: S.variables.map(x => ({fecha: x.fecha, concepto: x.concepto || '', categoria: x.categoria, importe: x.importe, eventoId: map(me, x.eventoId), cuentaId: map(mc, x.cuenta)})),
     cuentas: S.cuentas.map((x, i) => ({id: i, nombre: x.nombre, orden: x.orden | 0, nota: x.nota || ''})),
     movimientos: S.movimientos.map(x => ({cuentaId: map(mc, x.cuentaId), fecha: x.fecha, importe: x.importe, nota: x.nota || '', desdePrincipal: !!x.desdePrincipal})),
     activos: S.activos.map((x, i) => ({id: i, nombre: x.nombre, ticker: x.ticker || '', tipo: x.tipo, precioActual: x.precioActual || 0, precioActualizado: x.precioActualizado || iso(new Date()), idCripto: x.idCripto || '', precioAuto: x.precioAuto !== false})),
     valorMes: S.valorMes || {},
-    operaciones: S.operaciones.map(x => ({activoId: map(ma, x.activoId), fecha: x.fecha, esCompra: !!x.esCompra, cantidad: x.cantidad, precio: x.precio, comision: x.comision || 0, desdePrincipal: !!x.desdePrincipal}))
+    operaciones: S.operaciones.map(x => ({activoId: map(ma, x.activoId), fecha: x.fecha, esCompra: !!x.esCompra, cantidad: x.cantidad, precio: x.precio, comision: x.comision || 0, desdePrincipal: !!x.desdePrincipal, cuentaId: map(mc, x.cuenta)}))
   };
 };
 const importar = b => {
@@ -273,15 +273,15 @@ const importar = b => {
   const o = {saldoInicial: n(b.saldoInicial)};
   o.categorias = (b.categorias || []).map(c => ({nombre: String(c.nombre), icono: c.icono || 'tag.fill', color: c.color || 'gris', orden: c.orden | 0}));
   if (!o.categorias.length) o.categorias = nuevo().categorias;
-  o.ingresos = b.ingresos.map(x => ({id: uid(), fecha: d(x.fecha), tipo: x.tipo || 'Ingreso extra', importe: n(x.importe), nota: x.nota || ''}));
-  o.fijos = (b.fijos || []).map(x => { const id = uid(); m.f[x.id] = id; return {id, nombre: x.nombre, importe: n(x.importe), diaCargo: x.diaCargo || 1, activo: x.activo !== false, periodo: [1, 2, 3, 6, 12].includes(+x.periodo) ? +x.periodo : 1, mesInicio: Math.min(12, Math.max(1, +x.mesInicio || 1)), variable: !!x.variable}; });
-  o.pagos = (b.pagos || []).map(x => ({id: uid(), fijoId: ref(m.f, x.fijoId), mes: x.mes, concepto: x.concepto || '', importe: n(x.importe), fechaPago: d(x.fechaPago)}));
-  o.eventos = (b.eventos || []).map(x => { const id = uid(); m.e[x.id] = id; return {id, nombre: x.nombre, icono: x.icono || 'airplane', color: x.color || 'azul', fechaInicio: d(x.fechaInicio), fechaFin: d(x.fechaFin), nota: x.nota || ''}; });
-  o.variables = b.variables.map(x => ({id: uid(), fecha: d(x.fecha), concepto: x.concepto || '', categoria: x.categoria || 'Otros', importe: n(x.importe), eventoId: ref(m.e, x.eventoId)}));
   o.cuentas = (b.cuentas || []).map(x => { const id = uid(); m.c[x.id] = id; return {id, nombre: x.nombre, orden: x.orden | 0, nota: x.nota || ''}; });
+  o.ingresos = b.ingresos.map(x => ({id: uid(), fecha: d(x.fecha), tipo: x.tipo || 'Ingreso extra', importe: n(x.importe), nota: x.nota || '', cuenta: ref(m.c, x.cuentaId)}));
+  o.fijos = (b.fijos || []).map(x => { const id = uid(); m.f[x.id] = id; return {id, nombre: x.nombre, importe: n(x.importe), diaCargo: x.diaCargo || 1, activo: x.activo !== false, periodo: [1, 2, 3, 6, 12].includes(+x.periodo) ? +x.periodo : 1, mesInicio: Math.min(12, Math.max(1, +x.mesInicio || 1)), variable: !!x.variable, cuenta: ref(m.c, x.cuentaId)}; });
+  o.pagos = (b.pagos || []).map(x => ({id: uid(), fijoId: ref(m.f, x.fijoId), mes: x.mes, concepto: x.concepto || '', importe: n(x.importe), fechaPago: d(x.fechaPago), cuenta: ref(m.c, x.cuentaId)}));
+  o.eventos = (b.eventos || []).map(x => { const id = uid(); m.e[x.id] = id; return {id, nombre: x.nombre, icono: x.icono || 'airplane', color: x.color || 'azul', fechaInicio: d(x.fechaInicio), fechaFin: d(x.fechaFin), nota: x.nota || ''}; });
+  o.variables = b.variables.map(x => ({id: uid(), fecha: d(x.fecha), concepto: x.concepto || '', categoria: x.categoria || 'Otros', importe: n(x.importe), eventoId: ref(m.e, x.eventoId), cuenta: ref(m.c, x.cuentaId)}));
   o.movimientos = (b.movimientos || []).map(x => ({id: uid(), cuentaId: ref(m.c, x.cuentaId), fecha: d(x.fecha), importe: n(x.importe), nota: x.nota || '', desdePrincipal: !!x.desdePrincipal}));
   o.activos = (b.activos || []).map(x => { const id = uid(); m.a[x.id] = id; return {id, nombre: x.nombre, ticker: x.ticker || '', tipo: x.tipo || 'Acciones', precioActual: n(x.precioActual), precioActualizado: d(x.precioActualizado || new Date()), idCripto: x.idCripto || '', precioAuto: x.precioAuto !== false}; });
-  o.operaciones = (b.operaciones || []).map(x => ({id: uid(), activoId: ref(m.a, x.activoId), fecha: d(x.fecha), esCompra: !!x.esCompra, cantidad: n(x.cantidad), precio: n(x.precio), comision: n(x.comision), desdePrincipal: !!x.desdePrincipal}));
+  o.operaciones = (b.operaciones || []).map(x => ({id: uid(), activoId: ref(m.a, x.activoId), fecha: d(x.fecha), esCompra: !!x.esCompra, cantidad: n(x.cantidad), precio: n(x.precio), comision: n(x.comision), desdePrincipal: !!x.desdePrincipal, cuenta: ref(m.c, x.cuentaId)}));
   o.valorMes = {};
   if (b.valorMes && typeof b.valorMes === 'object') for (const [k, v] of Object.entries(b.valorMes)) if (/^\d{4}-\d\d$/.test(k) && isFinite(+v)) o.valorMes[k] = +v;
   return o;
@@ -303,11 +303,11 @@ const efectoOp = o => o.esCompra ? -totalOp(o) : totalOp(o);
 const saldoPrincipal = (hasta = new Date()) => {
   const t = T(hasta);
   return S.saldoInicial
-    + sum(S.ingresos.filter(x => T(x.fecha) <= t), x => x.importe)
-    - sum(S.pagos.filter(x => T(x.fechaPago) <= t), x => x.importe)
-    - sum(S.variables.filter(x => T(x.fecha) <= t), x => x.importe)
+    + sum(S.ingresos.filter(x => !x.cuenta && T(x.fecha) <= t), x => x.importe)
+    - sum(S.pagos.filter(x => !x.cuenta && T(x.fechaPago) <= t), x => x.importe)
+    - sum(S.variables.filter(x => !x.cuenta && T(x.fecha) <= t), x => x.importe)
     - sum(S.movimientos.filter(x => x.desdePrincipal && T(x.fecha) <= t), x => x.importe)
-    + sum(S.operaciones.filter(x => x.desdePrincipal && T(x.fecha) <= t), efectoOp);
+    + sum(S.operaciones.filter(x => x.desdePrincipal && !x.cuenta && T(x.fecha) <= t), efectoOp);
 };
 const posicion = ops => {
   let cant = 0, coste = 0;
@@ -324,7 +324,17 @@ const calcA = a => {
   const valor = p.cantidad * (a.precioActual || 0);
   return {cantidad: p.cantidad, invertido: p.coste, costeMedio: p.cantidad > 0 ? p.coste / p.cantidad : 0, valor, ganancia: valor - p.coste, pct: p.coste > 0 ? (valor - p.coste) / p.coste : 0};
 };
-const saldoCuenta = c => sum(S.movimientos.filter(m => m.cuentaId === c.id), m => m.importe);
+// Saldo de una cuenta: sus movimientos de ahorro + lo que se le ha cargado o abonado
+const saldoCuenta = (c, hasta = new Date()) => {
+  const t = T(hasta), de = x => x.cuenta === c.id;
+  return sum(S.movimientos.filter(m => m.cuentaId === c.id && T(m.fecha) <= t), m => m.importe)
+    + sum(S.ingresos.filter(x => de(x) && T(x.fecha) <= t), x => x.importe)
+    - sum(S.pagos.filter(x => de(x) && T(x.fechaPago) <= t), x => x.importe)
+    - sum(S.variables.filter(x => de(x) && T(x.fecha) <= t), x => x.importe)
+    + sum(S.operaciones.filter(x => x.desdePrincipal && de(x) && T(x.fecha) <= t), efectoOp);
+};
+const ctaNombre = id => id ? (S.cuentas.find(c => c.id === id)?.nombre || '') : '';
+const ctaTxt = id => id ? ' · 💳 ' + ctaNombre(id) : '';
 const costeInv = hasta => {
   const t = T(hasta), g = {};
   S.operaciones.filter(o => T(o.fecha) <= t).forEach(o => (g[o.activoId] ||= []).push(o));
@@ -443,6 +453,9 @@ const fecha = (label, id, v) => `<label class="row"><span>${label}</span><input 
 const tog = (label, id, on, lblId) => `<label class="row"><span${lblId ? ` id="${lblId}"` : ''} style="flex:1">${label}</span><input type="checkbox" class="sw" id="${id}" ${on ? 'checked' : ''}></label>`;
 const segR = (name, opts, sel) => `<div class="row"><div class="seg" style="flex:1">${opts.map((o, i) => `<input type="radio" name="${name}" id="${name}${i}" value="${i}" ${i === sel ? 'checked' : ''}><label for="${name}${i}">${o}</label>`).join('')}</div></div>`;
 const radio = name => +(document.querySelector(`input[name=${name}]:checked`)?.value || 0);
+// Selector "de qué cuenta sale / a qué cuenta entra". Valor '' = cuenta principal, '__no' = ninguna
+const selCuenta = (label, sel, ninguna, lblId) => `<label class="row"><span${lblId ? ` id="${lblId}"` : ''}>${label}</span><select id="f_cta"><option value="" ${!sel ? 'selected' : ''}>Cuenta principal</option>${cuentasOrd().map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}${ninguna ? `<option value="__no" ${sel === '__no' ? 'selected' : ''}>${ninguna}</option>` : ''}</select></label>`;
+const ctaVal = () => { const v = val('f_cta'); return v && v !== '__no' ? v : null; };
 let F = {};
 $('#shb').addEventListener('input', () => F.upd && F.upd());
 $('#shb').addEventListener('change', () => F.upd && F.upd());
@@ -541,7 +554,7 @@ V.resumen = () => {
     const m = sumMes(now, i - 11);
     if (i === 11) return {m, v: patrimonio};
     const fin = finMes(m);
-    return {m, v: saldoPrincipal(fin) + sum(S.movimientos.filter(x => T(x.fecha) <= fin.getTime()), x => x.importe) + (S.valorMes[clave(m)] ?? costeInv(fin))};
+    return {m, v: saldoPrincipal(fin) + sum(S.cuentas, c => saldoCuenta(c, fin)) + (S.valorMes[clave(m)] ?? costeInv(fin))};
   });
   const parts = [{n: 'Cuenta principal', v: principal, c: 'var(--orange)'}, {n: 'Ahorro', v: ahorro, c: 'var(--blue)'}, {n: 'Inversiones', v: valor, c: 'var(--purple)'}].filter(p => p.v > 0);
   const ult = ls.get(LAST), dias = ult ? Math.floor((Date.now() - T(ult)) / 864e5) : null;
@@ -574,7 +587,7 @@ V.ajustes = () => {
       + btnRow('Exportar copia…', 'A.exportar()') + btnRow('Restaurar desde archivo…', 'A.restaurar()', 1),
       'Al exportar se abre el menú de compartir: elige «Guardar en Archivos» y tu carpeta «Finanzas» de iCloud Drive. Las copias son compatibles con la app nativa en los dos sentidos. Restaurar sustituye TODOS los datos actuales.')
     + (snaps.length ? sec('Copias internas', snaps.map(k => fila(fCorta(k.slice(SNAP.length) + 'T12:00'), null, {right: `<button onclick="A.snap('${k}')">Restaurar</button>`})).join(''), 'Cada día se guarda en este iPhone una copia del estado del día. Se conservan las de los últimos 7 días con uso. Sirven para deshacer un borrado, no sustituyen a la copia en iCloud.') : '')
-    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.3 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
+    + sec('Acerca de', fila('Finanzas JCB', null, {right: '<span class="sub">v2.4 web</span>'}), 'Los datos se guardan en este iPhone, dentro de la app de la pantalla de inicio. Si borras el icono se borran también, así que mantén la copia al día.')};
 };
 
 V.comparativa = () => {
@@ -620,7 +633,7 @@ const busqHtml = () => {
 };
 const filaVar = g => {
   const e = S.eventos.find(x => x.id === g.eventoId);
-  return sw(fila(g.concepto || g.categoria, g.importe, {ico: catIco(g.categoria), sub: `${g.categoria} · ${fCorta(g.fecha)}${e ? ' · ✈︎ ' + e.nombre : ''}`, click: `A.varForm('${g.id}')`}), swEB(`A.varForm('${g.id}')`, 'variables', g.id, 'Se eliminará este gasto.'));
+  return sw(fila(g.concepto || g.categoria, g.importe, {ico: catIco(g.categoria), sub: `${g.categoria} · ${fCorta(g.fecha)}${e ? ' · ✈︎ ' + e.nombre : ''}${ctaTxt(g.cuenta)}`, click: `A.varForm('${g.id}')`}), swEB(`A.varForm('${g.id}')`, 'variables', g.id, 'Se eliminará este gasto.'));
 };
 
 V.ingresos = () => {
@@ -628,7 +641,7 @@ V.ingresos = () => {
   return {t: 'Ingresos', r: `<button onclick="A.ingForm()" aria-label="Nuevo ingreso">${I.plus}</button>`, b:
     sec('', selMes('ingresos'))
     + sec('', fila('Total del mes', sum(del, x => x.importe), {color: C_.pos, bold: 1}))
-    + sec('Ingresos', del.length ? del.map(i => sw(fila(tipoIng(i.tipo), i.importe, {sub: i.nota || fCorta(i.fecha), color: C_.pos, ico: ico(TIPOS_ING[tipoIng(i.tipo)], 'verde'), click: `A.ingForm('${i.id}')`}), swEB(`A.ingForm('${i.id}')`, 'ingresos', i.id, 'Se eliminará este ingreso.'))).join('') : `<div class="row empty">Sin ingresos este mes</div>`)
+    + sec('Ingresos', del.length ? del.map(i => sw(fila(tipoIng(i.tipo), i.importe, {sub: (i.nota || fCorta(i.fecha)) + ctaTxt(i.cuenta), color: C_.pos, ico: ico(TIPOS_ING[tipoIng(i.tipo)], 'verde'), click: `A.ingForm('${i.id}')`}), swEB(`A.ingForm('${i.id}')`, 'ingresos', i.id, 'Se eliminará este ingreso.'))).join('') : `<div class="row empty">Sin ingresos este mes</div>`)
     + (!del.length && ant.length ? sec('', btnRow('Copiar ingresos del mes anterior', 'A.copiarIng()')) : '')};
 };
 
@@ -640,7 +653,7 @@ V.gastos = () => {
     const act = S.fijos.filter(g => g.activo && (toca(g, m) || pago(g))).sort((a, b) => a.diaCargo - b.diaCargo), ina = S.fijos.filter(g => !g.activo);
     const otros = S.fijos.filter(g => g.activo && !toca(g, m) && !pago(g)).sort((a, b) => proxMes(a, m) - proxMes(b, m));
     const filaFijo = g => {
-      const p = pago(g), info = p ? 'Pagado' : ['Día ' + g.diaCargo, (g.periodo || 1) > 1 ? PERIODOS[g.periodo] : '', g.variable ? 'importe variable' : ''].filter(Boolean).join(' · ');
+      const p = pago(g), info = p ? 'Pagado' : ['Día ' + g.diaCargo, (g.periodo || 1) > 1 ? PERIODOS[g.periodo] : '', g.variable ? 'importe variable' : '', ctaNombre(p ? p.cuenta : g.cuenta) ? '💳 ' + ctaNombre(p ? p.cuenta : g.cuenta) : ''].filter(Boolean).join(' · ');
       const row = `<div class="row tap" onclick="A.alternar('${g.id}')"><span class="chk${p ? ' on' : ''}">${p ? '✓' : ''}</span><div class="tx"><div class="${p ? 'strike' : ''}">${esc(g.nombre)}</div><small>${info}</small></div><span class="amt" style="${p ? 'color:var(--sub)' : ''}">${!p && g.variable ? '≈ ' : ''}${eur(p ? p.importe : importeFijo(g))}</span><button class="more" onclick="event.stopPropagation();A.fijoMenu('${g.id}')" aria-label="Opciones">⋯</button></div>`;
       return sw(row, [{t: 'Editar', c: 'var(--blue)', click: `A.fijoForm('${g.id}')`}, ...(p ? [{t: 'Importe', c: 'var(--orange)', click: `A.pagoForm('${g.id}')`}] : [])], {t: p ? 'Desmarcar' : '✓ Pagado', c: p ? 'var(--sub)' : 'var(--green)', click: `A.alternar('${g.id}')`});
     };
@@ -702,9 +715,16 @@ V.ahorro = () => ({t: 'Ahorro', r: `<button onclick="A.cuentaForm()" aria-label=
 V.cuenta = c => {
   const ct = S.cuentas.find(x => x.id === c.id); if (!ct) { UI.st[UI.tab].pop(); return V[cur().v](cur()); }
   const ms = desc(S.movimientos.filter(m => m.cuentaId === ct.id), 'fecha');
+  const otros = [
+    ...S.ingresos.filter(x => x.cuenta === ct.id).map(x => ({f: x.fecha, t: tipoIng(x.tipo), v: x.importe, click: `A.ingForm('${x.id}')`})),
+    ...S.variables.filter(x => x.cuenta === ct.id).map(x => ({f: x.fecha, t: x.concepto || x.categoria, v: -x.importe, click: `A.varForm('${x.id}')`})),
+    ...S.pagos.filter(x => x.cuenta === ct.id).map(x => ({f: x.fechaPago, t: x.concepto, v: -x.importe})),
+    ...S.operaciones.filter(x => x.desdePrincipal && x.cuenta === ct.id).map(x => ({f: x.fecha, t: (x.esCompra ? 'Compra ' : 'Venta ') + (S.activos.find(a => a.id === x.activoId)?.nombre || ''), v: efectoOp(x), click: `A.opForm('${x.activoId}','${x.id}')`}))
+  ].sort((a, b) => T(b.f) - T(a.f));
   return {t: ct.nombre, r: `<button onclick="A.cuentaForm('${ct.id}')" aria-label="Editar">${I.edit}</button><button onclick="A.movForm('${ct.id}')" aria-label="Nuevo movimiento">${I.plus}</button>`, b:
     sec('', fila('Saldo', saldoCuenta(ct), {color: 'var(--blue)', bold: 1}) + (ct.nota ? `<div class="row sub">💬 ${esc(ct.nota)}</div>` : ''))
-    + sec('Movimientos · toca para editar', ms.length ? ms.map(m => sw(fila(m.importe >= 0 ? 'Aportación' : 'Retirada', m.importe, {sub: [fCorta(m.fecha), m.nota].filter(Boolean).join(' · ') + (m.desdePrincipal ? '' : ' · No afecta a la cuenta principal'), color: sg(m.importe), click: `A.movForm('${ct.id}','${m.id}')`}), swEB(`A.movForm('${ct.id}','${m.id}')`, 'movimientos', m.id, 'Se eliminará este movimiento.'))).join('') : `<div class="row empty">Sin movimientos. Pulsa + para añadir.</div>`)};
+    + sec('Movimientos · toca para editar', ms.length ? ms.map(m => sw(fila(m.importe >= 0 ? 'Aportación' : 'Retirada', m.importe, {sub: [fCorta(m.fecha), m.nota].filter(Boolean).join(' · ') + (m.desdePrincipal ? '' : ' · No afecta a la cuenta principal'), color: sg(m.importe), click: `A.movForm('${ct.id}','${m.id}')`}), swEB(`A.movForm('${ct.id}','${m.id}')`, 'movimientos', m.id, 'Se eliminará este movimiento.'))).join('') : `<div class="row empty">Sin movimientos. Pulsa + para añadir.</div>`)
+    + (otros.length ? sec('Gastos, ingresos e inversiones con esta cuenta', otros.map(o => fila(o.t, o.v, {sub: fCorta(o.f), color: sg(o.v), click: o.click})).join('')) : '')};
 };
 
 V.inversiones = () => {
@@ -734,7 +754,7 @@ V.activo = x => {
       + (P.err.has(a.nombre) ? `<div class="row" style="color:var(--orange);font-size:13px">⚠︎ No se pudo obtener el precio. Revisa el ticker.</div>` : ''))
     + sec('Posición', fila('Cantidad', null, {right: `<span class="amt">${numTxt(c.cantidad)}</span>`}) + fila('Invertido', c.invertido) + fila('Valor actual', c.valor)
       + fila(a.precioAuto !== false ? 'Precio (automático)' : 'Precio (manual)', a.precioActual, {sub: `Actualizado ${fCorta(a.precioActualizado)} ${new Date(a.precioActualizado).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})} · toca para cambiarlo a mano`, color: 'var(--acc)', click: `A.precioForm('${a.id}')`}))
-    + sec('Operaciones · toca para editar', ops.map(o => sw(fila(`<span style="color:${o.esCompra ? C_.pos : C_.neg}">${o.esCompra ? 'Compra' : 'Venta'}</span>`, totalOp(o), {html: 1, sub: `${numTxt(o.cantidad)} × ${eur(o.precio)}`, extra: `<span class="sub">${fCorta(o.fecha)}</span>`, click: `A.opForm('${a.id}','${o.id}')`}), swEB(`A.opForm('${a.id}','${o.id}')`, 'operaciones', o.id, 'Se eliminará esta operación.'))).join('') || `<div class="row empty">Sin operaciones.</div>`)};
+    + sec('Operaciones · toca para editar', ops.map(o => sw(fila(`<span style="color:${o.esCompra ? C_.pos : C_.neg}">${o.esCompra ? 'Compra' : 'Venta'}</span>`, totalOp(o), {html: 1, sub: `${numTxt(o.cantidad)} × ${eur(o.precio)}${o.desdePrincipal ? ctaTxt(o.cuenta) : ' · no descontado'}`, extra: `<span class="sub">${fCorta(o.fecha)}</span>`, click: `A.opForm('${a.id}','${o.id}')`}), swEB(`A.opForm('${a.id}','${o.id}')`, 'operaciones', o.id, 'Se eliminará esta operación.'))).join('') || `<div class="row empty">Sin operaciones.</div>`)};
 };
 
 // ---------- formularios ----------
@@ -745,10 +765,11 @@ form.ing = id => {
   sheet(i ? 'Editar ingreso' : 'Nuevo ingreso',
     sec('', `<label class="row"><span>Tipo</span><select id="f_tipo">${Object.keys(TIPOS_ING).map(t => `<option ${t === tipoIng(i?.tipo || 'Nómina') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
       + inp('Importe', 'f_imp', i ? numTxt(i.importe) : '', {dec: 1, suf: '€'}) + fecha('Fecha', 'f_fec', i ? i.fecha : porDefecto(m)) + txt('f_nota', i?.nota, 'Nota (opcional)'))
+    + sec('', selCuenta('Entra en', i?.cuenta))
     + (i ? sec('', btnRow('Eliminar ingreso', `A.borrar('ingresos','${i.id}','Se eliminará este ingreso.')`, 1)) : ''),
     () => {
       const v = parseNum(val('f_imp')); if (v === null) return toast('Pon un importe');
-      const d = {tipo: val('f_tipo'), importe: v, fecha: fromYmd(val('f_fec'), i?.fecha), nota: val('f_nota').trim()};
+      const d = {tipo: val('f_tipo'), importe: v, fecha: fromYmd(val('f_fec'), i?.fecha), nota: val('f_nota').trim(), cuenta: ctaVal()};
       i ? Object.assign(i, d) : S.ingresos.push({id: uid(), ...d});
       return true;
     });
@@ -759,7 +780,7 @@ form.fijo = id => {
   F = {upd: () => { const r = document.getElementById('f_mi_row'); if (r) r.style.display = +val('f_per') > 1 ? '' : 'none'; }};
   sheet(g ? 'Editar gasto fijo' : 'Nuevo gasto fijo',
     sec('', txt('f_nom', g?.nombre, 'Nombre (ej. Alquiler, Luz, Netflix)') + inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'})
-      + `<label class="row"><span>Día de cargo</span><select id="f_dia">${[...Array(31)].map((_, i) => `<option ${i + 1 === (g?.diaCargo || 1) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`)
+      + `<label class="row"><span>Día de cargo</span><select id="f_dia">${[...Array(31)].map((_, i) => `<option ${i + 1 === (g?.diaCargo || 1) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>` + selCuenta('Se paga desde', g?.cuenta))
     + sec('', `<label class="row"><span>Cada cuánto</span><select id="f_per">${Object.entries(PERIODOS).map(([k, t]) => `<option value="${k}" ${+k === per ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
       + `<label class="row" id="f_mi_row"><span>Primer mes de cargo</span><select id="f_mi">${MESES.map((n, i) => `<option value="${i + 1}" ${i + 1 === (g?.mesInicio || new Date().getMonth() + 1) ? 'selected' : ''}>${cap(n)}</option>`).join('')}</select></label>`
       + tog('Importe variable', 'f_var', g?.variable), 'Con importe variable (luz, agua, teléfono…), al marcarlo como pagado te pregunta cuánto ha sido. El importe de arriba es el habitual.')
@@ -767,7 +788,7 @@ form.fijo = id => {
     () => {
       const n = val('f_nom').trim(), v = parseNum(val('f_imp'));
       if (!n || v === null) return toast('Pon nombre e importe');
-      const d = {nombre: n, importe: v, diaCargo: +val('f_dia'), activo: g ? chk('f_act') : true, periodo: +val('f_per'), mesInicio: +val('f_mi'), variable: chk('f_var')};
+      const d = {nombre: n, importe: v, diaCargo: +val('f_dia'), activo: g ? chk('f_act') : true, periodo: +val('f_per'), mesInicio: +val('f_mi'), variable: chk('f_var'), cuenta: ctaVal()};
       g ? Object.assign(g, d) : S.fijos.push({id: uid(), ...d});
       return true;
     });
@@ -776,9 +797,9 @@ form.fijo = id => {
 
 form.pagoNuevo = id => {
   const g = S.fijos.find(x => x.id === id), mes = UI.mes.gastos;
-  sheet('Marcar como pagado', sec('', inp(g.nombre, 'f_imp', numTxt(importeFijo(g)), {dec: 1, suf: '€'}) + fecha('Fecha de pago', 'f_fec', porDefecto(mes)), `Pon lo que te han cobrado en ${mesTit(mes).toLowerCase()}.`), () => {
+  sheet('Marcar como pagado', sec('', inp(g.nombre, 'f_imp', numTxt(importeFijo(g)), {dec: 1, suf: '€'}) + fecha('Fecha de pago', 'f_fec', porDefecto(mes)) + selCuenta('Sale de', g.cuenta), `Pon lo que te han cobrado en ${mesTit(mes).toLowerCase()}.`), () => {
     const v = parseNum(val('f_imp')); if (v === null) return toast('Pon un importe');
-    S.pagos.push({id: uid(), fijoId: id, mes: clave(mes), concepto: g.nombre, importe: v, fechaPago: fromYmd(val('f_fec'))});
+    S.pagos.push({id: uid(), fijoId: id, mes: clave(mes), concepto: g.nombre, importe: v, fechaPago: fromYmd(val('f_fec')), cuenta: ctaVal()});
     return true;
   }, 'Pagado');
   setTimeout(() => document.getElementById('f_imp')?.select(), 300);
@@ -806,7 +827,7 @@ form.vari = (id, o = {}) => {
   const top = Object.entries(uso).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
   const cs = [...S.categorias].sort((a, b) => { const ia = top.indexOf(a.nombre), ib = top.indexOf(b.nombre); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.nombre.localeCompare(b.nombre, 'es'); });
   sheet(g ? 'Editar gasto' : 'Nuevo gasto',
-    sec('', inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'}) + txt('f_con', g?.concepto, 'Concepto (opcional)') + fecha('Fecha', 'f_fec', f0))
+    sec('', inp('Importe', 'f_imp', g ? numTxt(g.importe) : '', {dec: 1, suf: '€'}) + txt('f_con', g?.concepto, 'Concepto (opcional)') + fecha('Fecha', 'f_fec', f0) + selCuenta('Sale de', g?.cuenta))
     + sec(top.length ? 'Categoría · primero las que más usas' : 'Categoría', `<div class="grid${F.cat ? '' : ' none'}" id="f_cats">${cs.map(c => `<div class="${c.nombre === F.cat ? 'on' : ''}" onclick="A.catSel(this,'${encodeURIComponent(c.nombre)}')">${ico(c.icono, c.color, 44)}<span>${esc(c.nombre)}</span></div>`).join('')}</div>`)
     + (evs.length ? sec('', `<label class="row"><span>Viaje / evento</span><select id="f_ev" onchange="A.evTocado()"><option value="">Ninguno</option>${evs.map(e => `<option value="${e.id}" ${e.id === F.ev ? 'selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select></label>`, 'El gasto cuenta igual en su categoría; además se suma al viaje.') : '')
     + (g ? sec('', btnRow('Eliminar gasto', `A.borrar('variables','${g.id}','Se eliminará este gasto.')`, 1)) : ''),
@@ -814,7 +835,7 @@ form.vari = (id, o = {}) => {
       const v = parseNum(val('f_imp'));
       if (v === null) return toast('Pon un importe');
       if (!F.cat) return toast('Elige una categoría');
-      const d = {importe: v, concepto: val('f_con').trim(), fecha: fromYmd(val('f_fec'), g?.fecha), categoria: F.cat, eventoId: val('f_ev') || null};
+      const d = {importe: v, concepto: val('f_con').trim(), fecha: fromYmd(val('f_fec'), g?.fecha), categoria: F.cat, eventoId: val('f_ev') || null, cuenta: ctaVal()};
       g ? Object.assign(g, d) : S.variables.push({id: uid(), ...d});
       return true;
     });
@@ -924,7 +945,7 @@ form.op = (aid, id) => {
     const dd = document.getElementById('f_disp'), dv = disp();
     if (dd) { dd.style.display = venta ? '' : 'none'; dd.textContent = 'Disponible: ' + numTxt(dv); dd.style.color = venta && c > dv + 1e-8 ? 'var(--red)' : 'var(--sub)'; }
     document.getElementById('f_tot').textContent = eur(c * p + (venta ? -com : com));
-    document.getElementById('f_lbl').textContent = venta ? 'Cobrar en cuenta principal' : 'Pagar desde cuenta principal';
+    document.getElementById('f_lbl').textContent = venta ? 'Se cobra en' : 'Se paga desde';
   }};
   sheet(op ? 'Editar operación' : (fijo ? fijo.nombre : 'Nueva operación'),
     (fijo ? '' : sec('Activo', `<label class="row"><span>Activo</span><select id="f_sel"><option value="">Nuevo activo…</option>${acts.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select></label>
@@ -932,7 +953,7 @@ form.op = (aid, id) => {
     + sec('Operación', segR('f_t', ['Compra', 'Venta'], op && !op.esCompra ? 1 : 0) + inp('Cantidad', 'f_can', op ? numTxt(op.cantidad) : '', {dec: 1}) + `<div class="row" id="f_disp" style="font-size:13px;min-height:0;padding-top:0"></div>`
       + inp('Precio unidad', 'f_pre', op ? numTxt(op.precio) : '', {dec: 1, suf: '€'}) + inp('Comisión', 'f_com', op && op.comision ? numTxt(op.comision) : '', {dec: 1, suf: '€'})
       + fecha('Fecha', 'f_fec', op ? op.fecha : new Date()) + fila('Total', null, {bold: 1, right: '<b class="amt" id="f_tot"></b>'}))
-    + sec('', tog('Pagar desde cuenta principal', 'f_dp', op ? op.desdePrincipal : true, 'f_lbl'), 'Desactívalo para registrar compras antiguas o hechas con dinero que no está en la cuenta principal.')
+    + sec('', selCuenta('Se paga desde', op ? (op.desdePrincipal ? (op.cuenta || '') : '__no') : '', 'Ninguna (no descontar)', 'f_lbl'), 'Elige «Ninguna» para registrar compras antiguas o hechas con dinero que no está en tus cuentas de la app.')
     + (op ? sec('', btnRow('Eliminar operación', `A.borrar('operaciones','${op.id}','Se eliminará esta operación.')`, 1)) : ''),
     () => {
       const c = parseNum(val('f_can')), p = parseNum(val('f_pre')), com = parseNum(val('f_com')) || 0, venta = radio('f_t') === 1;
@@ -944,7 +965,7 @@ form.op = (aid, id) => {
         a = {id: uid(), nombre: n, ticker: val('f_tic').trim().toUpperCase(), tipo: val('f_tipo'), precioActual: p, precioActualizado: iso(new Date()), idCripto: '', precioAuto: true};
         S.activos.push(a);
       }
-      const d = {esCompra: !venta, cantidad: c, precio: p, comision: com, fecha: fromYmd(val('f_fec'), op?.fecha), desdePrincipal: chk('f_dp')};
+      const d = {esCompra: !venta, cantidad: c, precio: p, comision: com, fecha: fromYmd(val('f_fec'), op?.fecha), desdePrincipal: val('f_cta') !== '__no', cuenta: ctaVal()};
       op ? Object.assign(op, d) : S.operaciones.push({id: uid(), activoId: a.id, ...d});
       if (!a.precioActual) { a.precioActual = p; a.precioActualizado = d.fecha; }
       return true;
@@ -971,7 +992,7 @@ const A = window.A = {
   alternar(id) {
     const g = S.fijos.find(x => x.id === id), k = clave(UI.mes.gastos), i = S.pagos.findIndex(p => p.mes === k && p.fijoId === id);
     if (i < 0 && g.variable) return form.pagoNuevo(id);
-    if (i >= 0) S.pagos.splice(i, 1); else S.pagos.push({id: uid(), fijoId: id, mes: k, concepto: g.nombre, importe: g.importe, fechaPago: iso(porDefecto(UI.mes.gastos))});
+    if (i >= 0) S.pagos.splice(i, 1); else S.pagos.push({id: uid(), fijoId: id, mes: k, concepto: g.nombre, importe: g.importe, fechaPago: iso(porDefecto(UI.mes.gastos)), cuenta: g.cuenta || null});
     save(); render();
   },
   async fijoMenu(id) {
@@ -989,7 +1010,8 @@ const A = window.A = {
   },
   async borrarCuenta(id) {
     const c = S.cuentas.find(x => x.id === id), dp = sum(S.movimientos.filter(m => m.cuentaId === id && m.desdePrincipal), m => m.importe);
-    if (!await ask(`¿Eliminar «${c.nombre}»?`, `Se borrará la cuenta con todos sus movimientos.${dp ? ` Los ${eur(dp)} que salieron de la cuenta principal volverán a contar en ella.` : ''}`)) return;
+    if (!await ask(`¿Eliminar «${c.nombre}»?`, `Se borrará la cuenta con todos sus movimientos.${dp ? ` Los ${eur(dp)} que salieron de la cuenta principal volverán a contar en ella.` : ''} Los gastos, ingresos e inversiones asignados a esta cuenta pasarán a la cuenta principal.`)) return;
+    ['ingresos', 'variables', 'pagos', 'operaciones', 'fijos'].forEach(col => S[col].forEach(x => { if (x.cuenta === id) x.cuenta = null; }));
     S.cuentas = S.cuentas.filter(x => x.id !== id); S.movimientos = S.movimientos.filter(m => m.cuentaId !== id);
     save(); closeSheet(); render();
   },
